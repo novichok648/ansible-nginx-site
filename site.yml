@@ -1,0 +1,47 @@
+---
+- name: Deploy configurable Nginx site
+  hosts: web
+  become: true
+  gather_facts: false
+  vars:
+    app_name: "Ansible and Nginx"
+    root_dir: /var/www/learning-site
+    nginx_port: 8081
+  tasks:
+    - name: Check whether the site directory already exists
+      ansible.builtin.stat:
+        path: "{{ root_dir }}"
+      register: site_directory_before_run
+      when: ansible_check_mode
+
+    - name: Create site directory
+      ansible.builtin.file:
+        path: "{{ root_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Render home page
+      when: not ansible_check_mode or (site_directory_before_run.stat.isdir | default(false))
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: "{{ root_dir }}/index.html"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Render and validate Nginx configuration
+      ansible.builtin.template:
+        src: templates/nginx.conf.j2
+        dest: /etc/nginx/nginx.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/nginx -t -c %s
+
+    - name: Reload Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
+      when: not ansible_check_mode
